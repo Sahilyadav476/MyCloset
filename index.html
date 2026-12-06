@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyCloset | Your Digital Wardrobe</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="logo">MyCloset<span>.</span></div>
+        <p class="menu-title">MENU</p>
+
+        <nav>
+            <a href="#dashboard" class="active">Dashboard</a>
+            <a href="#wardrobe">My Wardrobe</a>
+            <a href="#accessories">Accessories</a>
+            <a href="#shoes">Shoes</a>
+            <a href="#outfits">Outfit Generator</a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <p>Your Style, Your Rules.</p>
+        </div>
+    </aside>
+
+    <main class="main-content" id="dashboard">
+
+        <header class="topbar">
+            <div>
+                <p class="welcome">WELCOME TO MYCLOSET</p>
+                <h2>Your Personal Wardrobe</h2>
+            </div>
+
+            <div class="profile">
+                <div class="profile-icon">M</div>
+                <span>My Profile</span>
+            </div>
+        </header>
+
+        <section class="hero">
+            <div class="hero-text">
+                <p class="small-heading">YOUR DIGITAL WARDROBE</p>
+                <h1>Dress better.<br>Feel confident.</h1>
+
+                <p>
+                    Organize your wardrobe, discover new combinations
+                    and find the perfect outfit for every occasion.
+                </p>
+
+                <button class="primary-btn" id="uploadBtn">
+                    + Upload Clothes
+                </button>
+
+                <input
+                    type="file"
+                    id="photoInput"
+                    accept="image/*"
+                    multiple
+                    hidden
+                >
+            </div>
+
+            <div class="hero-image">
+                <img
+                    src="./assets/wardrobe.jpg"
+                    alt="My fashion wardrobe"
+                    onerror="this.style.display='none'; this.parentElement.classList.add('image-missing');"
+                >
+            </div>
+        </section>
+
+        <section class="stats">
+            <div class="stat-card">
+                <p>Total Clothing</p>
+                <h2 id="clothingCount">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Accessories</p>
+                <h2 id="accessoryCount">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Shoes</p>
+                <h2 id="shoeCount">0</h2>
+            </div>
+
+            <div class="stat-card">
+                <p>Saved Outfits</p>
+                <h2 id="outfitCount">0</h2>
+            </div>
+        </section>
+
+        <section class="wardrobe-section" id="wardrobe">
+            <p class="small-heading">YOUR COLLECTION</p>
+            <h2>My Wardrobe</h2>
+            <div class="item-grid" id="clothingGrid"></div>
+        </section>
+
+        <section class="wardrobe-section" id="accessories">
+            <p class="small-heading">YOUR COLLECTION</p>
+            <h2>Accessories</h2>
+            <div class="item-grid" id="accessoryGrid"></div>
+        </section>
+
+        <section class="wardrobe-section" id="shoes">
+            <p class="small-heading">YOUR COLLECTION</p>
+            <h2>Shoes</h2>
+            <div class="item-grid" id="shoeGrid"></div>
+        </section>
+
+        <section class="quick-actions" id="outfits">
+            <div class="section-heading">
+                <p class="small-heading">COMING NEXT</p>
+                <h2>Outfit Generator</h2>
+            </div>
+            <p>Your outfit recommendations will appear here soon.</p>
+        </section>
+
+        <footer class="footer">
+            <p>Made with care by MyCloset.</p>
+        </footer>
+
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
