@@ -1,18 +1,48 @@
+// ========================================
+// MYCLOSET - AI DIGITAL WARDROBE
+// ========================================
 
-// ========================================
-// MYCLOSET - DIGITAL WARDROBE
-// ========================================
+// 👇 YAHAN APNA CLOUDFLARE WORKER LINK DAALO (quotes ke andar)
+const AI_URL = "https://mycloset-ai.ysahil1830.workers.dev/";
 
 const uploadBtn = document.getElementById("uploadBtn");
 const photoInput = document.getElementById("photoInput");
-
-const clothingGrid = document.getElementById("clothingGrid");
-const accessoryGrid = document.getElementById("accessoryGrid");
-const shoeGrid = document.getElementById("shoeGrid");
+const wardrobeSections = document.getElementById("wardrobe");
 
 const clothingCount = document.getElementById("clothingCount");
 const accessoryCount = document.getElementById("accessoryCount");
 const shoeCount = document.getElementById("shoeCount");
+
+// ========================================
+// CATEGORIES
+// ========================================
+
+const CATEGORIES = [
+    { id: "shirts", label: "Shirts" },
+    { id: "tshirts", label: "T-Shirts" },
+    { id: "jeans", label: "Jeans" },
+    { id: "trousers", label: "Trousers" },
+    { id: "jackets", label: "Jackets" },
+    { id: "shoes", label: "Shoes" },
+    { id: "watches", label: "Watches" },
+    { id: "sunglasses", label: "Sunglasses" },
+    { id: "belts", label: "Belts" },
+    { id: "accessories", label: "Accessories" }
+];
+
+const CLOTHING_IDS = ["shirts", "tshirts", "jeans", "trousers", "jackets"];
+const ACCESSORY_IDS = ["watches", "sunglasses", "belts", "accessories"];
+
+function isValidCategory(id) {
+    return CATEGORIES.some(cat => cat.id === id);
+}
+
+// Purani categories ko naye system mein badalna
+function normalizeCategory(category) {
+    if (isValidCategory(category)) return category;
+    if (category === "clothing") return "shirts";
+    return "accessories";
+}
 
 // ========================================
 // INDEXEDDB SETUP
@@ -51,36 +81,35 @@ function openDatabase() {
 }
 
 // ========================================
-// CATEGORY DETECTION
+// BACKUP CATEGORY DETECTION (filename se)
 // ========================================
 
 function detectCategory(filename) {
 
     const name = filename.toLowerCase();
 
-    const shoeWords = [
-        "shoe", "shoes", "sneaker", "sneakers",
-        "boot", "boots", "sandal", "sandals",
-        "heel", "heels", "slipper", "slippers"
+    const rules = [
+        { id: "shoes", words: ["shoe", "sneaker", "boot", "sandal", "heel", "slipper", "loafer"] },
+        { id: "watches", words: ["watch"] },
+        { id: "sunglasses", words: ["sunglass", "goggle"] },
+        { id: "belts", words: ["belt"] },
+        { id: "jeans", words: ["jeans", "denim"] },
+        { id: "trousers", words: ["trouser", "pant", "chino"] },
+        { id: "jackets", words: ["jacket", "hoodie", "coat", "blazer", "sweater"] },
+        { id: "tshirts", words: ["tshirt", "t-shirt", "tee"] },
+        { id: "accessories", words: [
+            "accessory", "accessories", "bag", "cap", "hat", "jewellery",
+            "jewelry", "bracelet", "necklace", "ring", "wallet", "scarf", "chain"
+        ] }
     ];
 
-    const accessoryWords = [
-        "accessory", "accessories", "watch",
-        "belt", "bag", "bags", "cap", "hat",
-        "sunglass", "sunglasses", "jewellery",
-        "jewelry", "bracelet", "necklace",
-        "ring", "wallet", "scarf", "chain"
-    ];
-
-    if (shoeWords.some(word => name.includes(word))) {
-        return "shoes";
+    for (const rule of rules) {
+        if (rule.words.some(word => name.includes(word))) {
+            return rule.id;
+        }
     }
 
-    if (accessoryWords.some(word => name.includes(word))) {
-        return "accessories";
-    }
-
-    return "clothing";
+    return "shirts";
 }
 
 // ========================================
@@ -198,6 +227,225 @@ function deleteItem(id) {
 }
 
 // ========================================
+// PURANI CATEGORIES KO NAYE MEIN BADALNA
+// ========================================
+
+async function migrateOldCategories() {
+
+    const items = await getAllItems();
+
+    for (const item of items) {
+        if (!isValidCategory(item.category)) {
+            await updateItemCategory(item.id, normalizeCategory(item.category));
+        }
+    }
+}
+
+// ========================================
+// AI: IMAGE HELPERS
+// ========================================
+
+function loadImage(url) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Image load failed"));
+        img.src = url;
+    });
+}
+
+function imageToBase64(img, maxSize) {
+
+    const scale = Math.min(
+        1,
+        maxSize / Math.max(img.naturalWidth, img.naturalHeight)
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    return canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+}
+
+// Box (0-1000 scale) ke hisaab se image crop karna
+function cropItem(img, box) {
+
+    return new Promise(resolve => {
+
+        if (!Array.isArray(box) || box.length !== 4) {
+            resolve(null);
+            return;
+        }
+
+        let [ymin, xmin, ymax, xmax] = box.map(Number);
+
+        if ([ymin, xmin, ymax, xmax].some(n => Number.isNaN(n))) {
+            resolve(null);
+            return;
+        }
+
+        const pad = 20;
+        ymin = Math.max(0, ymin - pad);
+        xmin = Math.max(0, xmin - pad);
+        ymax = Math.min(1000, ymax + pad);
+        xmax = Math.min(1000, xmax + pad);
+
+        const sx = Math.round((xmin / 1000) * img.naturalWidth);
+        const sy = Math.round((ymin / 1000) * img.naturalHeight);
+        const sw = Math.round(((xmax - xmin) / 1000) * img.naturalWidth);
+        const sh = Math.round(((ymax - ymin) / 1000) * img.naturalHeight);
+
+        if (sw < 40 || sh < 40) {
+            resolve(null);
+            return;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = sw;
+        canvas.height = sh;
+
+        canvas.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+        canvas.toBlob(blob => resolve(blob), "image/jpeg", 0.92);
+    });
+}
+
+// ========================================
+// AI: GEMINI SE KAPDE PEHCHANNA
+// ========================================
+
+const AI_PROMPT = `You are a fashion wardrobe assistant. Look at this photo and find every separate clothing item or accessory in it. If a person is wearing the clothes, detect the worn items too.
+
+Return ONLY a JSON array. Each element must have exactly these keys:
+- "name": short descriptive name including the color, for example "Navy Blue Slim Fit Jeans"
+- "category": one of exactly these values: "shirts", "tshirts", "jeans", "trousers", "jackets", "shoes", "watches", "sunglasses", "belts", "accessories"
+- "color": main color in one or two words
+- "box_2d": [ymin, xmin, ymax, xmax] bounding box of that item, with each number between 0 and 1000
+
+Category rules: hoodies, sweaters, coats and blazers go in "jackets". Formal pants and chinos go in "trousers". Bags, caps, hats, scarves, wallets and jewellery go in "accessories".
+If the photo has no clothing or accessories, return [].`;
+
+async function analyzeWithAI(img) {
+
+    const base64 = imageToBase64(img, 1024);
+
+    const response = await fetch(AI_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            contents: [{
+                parts: [
+                    { text: AI_PROMPT },
+                    { inlineData: { mimeType: "image/jpeg", data: base64 } }
+                ]
+            }],
+            generationConfig: { responseMimeType: "application/json" }
+        })
+    });
+
+    if (!response.ok) {
+        throw new Error("AI request failed: " + response.status);
+    }
+
+    const data = await response.json();
+
+    const text = (data.candidates?.[0]?.content?.parts || [])
+        .map(part => part.text || "")
+        .join("");
+
+    const clean = text.replace(/```json|```/g, "").trim();
+    const items = JSON.parse(clean || "[]");
+
+    return Array.isArray(items) ? items : [];
+}
+
+// ========================================
+// EK PHOTO PROCESS KARNA
+// Return: { added: number, usedBackup: boolean }
+// ========================================
+
+async function processFile(file) {
+
+    const url = URL.createObjectURL(file);
+
+    try {
+
+        let detected = [];
+        let img = null;
+
+        const aiReady = AI_URL && !AI_URL.includes("PASTE_YOUR");
+
+        if (aiReady) {
+            try {
+                img = await loadImage(url);
+                detected = await analyzeWithAI(img);
+            } catch (error) {
+                console.error("AI detection failed:", error);
+                detected = [];
+            }
+        } else {
+            console.warn("AI_URL set nahi hai, backup tareeka use ho raha hai.");
+        }
+
+        // AI ko kuch nahi mila ya fail hua: purana tareeka
+        if (detected.length === 0) {
+
+            await saveItem({
+                name: file.name,
+                image: file,
+                category: detectCategory(file.name),
+                color: "",
+                createdAt: Date.now()
+            });
+
+            return { added: 1, usedBackup: true };
+        }
+
+        // Sirf ek item mila: poori photo save karo
+        if (detected.length === 1) {
+
+            const one = detected[0];
+
+            await saveItem({
+                name: one.name || file.name,
+                image: file,
+                category: normalizeCategory(one.category),
+                color: one.color || "",
+                createdAt: Date.now()
+            });
+
+            return { added: 1, usedBackup: false };
+        }
+
+        // Kai items mile: har ek ko alag crop karke save karo
+        let added = 0;
+
+        for (const item of detected) {
+
+            const cropped = await cropItem(img, item.box_2d);
+
+            await saveItem({
+                name: item.name || "Clothing item",
+                image: cropped || file,
+                category: normalizeCategory(item.category),
+                color: item.color || "",
+                createdAt: Date.now()
+            });
+
+            added++;
+        }
+
+        return { added: added, usedBackup: false };
+
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+// ========================================
 // IMAGE UPLOAD BUTTON
 // ========================================
 
@@ -228,23 +476,33 @@ photoInput.addEventListener("change", async function (event) {
     try {
 
         uploadBtn.disabled = true;
-        uploadBtn.textContent = "Uploading...";
 
-        for (const file of imageFiles) {
+        let totalAdded = 0;
+        let backupCount = 0;
 
-            const category = detectCategory(file.name);
+        for (let i = 0; i < imageFiles.length; i++) {
 
-            await saveItem({
-                name: file.name,
-                image: file,
-                category: category,
-                createdAt: Date.now()
-            });
+            uploadBtn.textContent =
+                `AI analyzing ${i + 1}/${imageFiles.length}...`;
+
+            const result = await processFile(imageFiles[i]);
+
+            totalAdded += result.added;
+
+            if (result.usedBackup) backupCount++;
         }
 
         await renderWardrobe();
 
-        alert(`${imageFiles.length} image(s) uploaded successfully!`);
+        let message = `${totalAdded} item(s) added to your wardrobe!`;
+
+        if (backupCount > 0) {
+            message += `\n\n${backupCount} photo(s) AI se detect nahi ho paayi, ` +
+                `isliye category file ke naam se set ki gayi hai. ` +
+                `Aap category manually badal sakte hain.`;
+        }
+
+        alert(message);
 
     } catch (error) {
 
@@ -267,51 +525,69 @@ async function renderWardrobe() {
 
     const items = await getAllItems();
 
-    // Clear previous content
-    clothingGrid.innerHTML = "";
-    accessoryGrid.innerHTML = "";
-    shoeGrid.innerHTML = "";
+    wardrobeSections.innerHTML = "";
 
-    let clothingTotal = 0;
-    let accessoryTotal = 0;
-    let shoeTotal = 0;
+    // Category ke hisaab se items group karna
+    const grouped = {};
 
-    items.forEach(item => {
-
-        if (item.category === "clothing") {
-            clothingTotal++;
-            createItemCard(item, clothingGrid);
-        }
-
-        else if (item.category === "accessories") {
-            accessoryTotal++;
-            createItemCard(item, accessoryGrid);
-        }
-
-        else if (item.category === "shoes") {
-            shoeTotal++;
-            createItemCard(item, shoeGrid);
-        }
-
+    CATEGORIES.forEach(cat => {
+        grouped[cat.id] = [];
     });
 
-    // Update dashboard counts
-    clothingCount.textContent = clothingTotal;
-    accessoryCount.textContent = accessoryTotal;
-    shoeCount.textContent = shoeTotal;
+    items.forEach(item => {
+        const category = normalizeCategory(item.category);
+        grouped[category].push(Object.assign({}, item, { category: category }));
+    });
 
-    // Show empty messages
-    if (clothingTotal === 0) {
-        showEmptyMessage(clothingGrid, "No clothing uploaded yet.");
+    // Sirf wahi sections dikhana jinme items hain
+    CATEGORIES.forEach(cat => {
+
+        if (grouped[cat.id].length === 0) return;
+
+        const section = document.createElement("section");
+        section.className = "wardrobe-section";
+        section.id = "section-" + cat.id;
+
+        section.innerHTML = `
+            <p class="small-heading">YOUR COLLECTION</p>
+            <h2>${cat.label}</h2>
+            <div class="item-grid"></div>
+        `;
+
+        const grid = section.querySelector(".item-grid");
+
+        grouped[cat.id].forEach(item => createItemCard(item, grid));
+
+        wardrobeSections.appendChild(section);
+    });
+
+    // Agar wardrobe bilkul khaali hai
+    if (items.length === 0) {
+
+        const section = document.createElement("section");
+        section.className = "wardrobe-section";
+
+        section.innerHTML = `
+            <p class="small-heading">YOUR COLLECTION</p>
+            <h2>My Wardrobe</h2>
+            <div class="item-grid"></div>
+        `;
+
+        showEmptyMessage(
+            section.querySelector(".item-grid"),
+            "No clothes uploaded yet. Tap Upload Clothes to begin."
+        );
+
+        wardrobeSections.appendChild(section);
     }
 
-    if (accessoryTotal === 0) {
-        showEmptyMessage(accessoryGrid, "No accessories uploaded yet.");
-    }
+    // Dashboard counts
+    const countOf = ids =>
+        ids.reduce((sum, id) => sum + grouped[id].length, 0);
 
-    if (shoeTotal === 0) {
-        showEmptyMessage(shoeGrid, "No shoes uploaded yet.");
-    }
+    clothingCount.textContent = countOf(CLOTHING_IDS);
+    accessoryCount.textContent = countOf(ACCESSORY_IDS);
+    shoeCount.textContent = grouped["shoes"].length;
 }
 
 // ========================================
@@ -341,11 +617,12 @@ function createItemCard(item, grid) {
     // Category dropdown
     const select = document.createElement("select");
 
-    select.innerHTML = `
-        <option value="clothing">Clothing</option>
-        <option value="accessories">Accessories</option>
-        <option value="shoes">Shoes</option>
-    `;
+    CATEGORIES.forEach(cat => {
+        const option = document.createElement("option");
+        option.value = cat.id;
+        option.textContent = cat.label;
+        select.appendChild(option);
+    });
 
     select.value = item.category;
 
@@ -420,6 +697,8 @@ async function initMyCloset() {
     try {
 
         await openDatabase();
+
+        await migrateOldCategories();
 
         await renderWardrobe();
 
