@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyCloset | Gemini Cutout Test</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: #f7f4ee;
+            color: #24221f;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+
+        h1 {
+            font-family: Georgia, serif;
+        }
+
+        p {
+            color: #696158;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        input[type="file"] {
+            margin: 12px 0;
+            font-size: 14px;
+            max-width: 100%;
+        }
+
+        button {
+            background: #24221f;
+            color: white;
+            border: none;
+            padding: 13px 22px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 16px;
+            font-size: 14px;
+            color: #88745c;
+            white-space: pre-wrap;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .box {
+            background: white;
+            border: 1px solid #e8e2d9;
+            border-radius: 12px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .box h3 {
+            font-size: 13px;
+            letter-spacing: 1px;
+            color: #88745c;
+            margin: 0 0 10px;
+        }
+
+        .box img {
+            max-width: 100%;
+            max-height: 420px;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .checker {
+            background-color: white;
+            background-image:
+                linear-gradient(45deg, #e5e5e5 25%, transparent 25%),
+                linear-gradient(-45deg, #e5e5e5 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #e5e5e5 75%),
+                linear-gradient(-45deg, transparent 75%, #e5e5e5 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+        }
+
+        .box a {
+            display: inline-block;
+            margin-top: 10px;
+            font-size: 14px;
+            color: #24221f;
+        }
+
+        #results {
+            margin-top: 24px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 16px;
+        }
+
+        @media (max-width: 650px) {
+            .row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Gemini Cutout Test</h1>
+    <p>
+        Kapdon ki photo chuno aur "Cut Out Clothes" dabao. AI kapde ki outline
+        batayega aur hanger, deewar aur insaan ko chhod dega.
+    </p>
+
+    <input type="file" id="fileInput" accept="image/*">
+    <br><br>
+    <button id="goBtn">Cut Out Clothes</button>
+
+    <div id="status"></div>
+
+    <div class="row">
+        <div class="box">
+            <h3>ORIGINAL</h3>
+            <img id="originalImg" alt="">
+        </div>
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+
+        // 👇 YAHAN APNA CLOUDFLARE WORKER LINK DAALO (quotes ke andar)
+        const AI_URL = "PASTE_YOUR_WORKER_LINK_HERE";
+
+        const fileInput = document.getElementById("fileInput");
+        const goBtn = document.getElementById("goBtn");
+        const statusBox = document.getElementById("status");
+        const originalImg = document.getElementById("originalImg");
+        const resultsBox = document.getElementById("results");
+
+        const PROMPT = `Look at this photo. Find every separate clothing item or accessory in it (shirt, t-shirt, jeans, trousers, jacket, shoes, watch, belt, sunglasses and so on).
+Do NOT include hangers, mannequins, people, hands, furniture or the background.
+Give the segmentation mask of each item as a polygon that follows the exact outline of the item, including sleeves, collar, cuffs and hem.
+
+Return ONLY a JSON list. Each entry must have:
+- "label": short name including the color, for example "Black Formal Shirt"
+- "box_2d": [ymin, xmin, ymax, xmax] normalized to 0-1000
+- "mask": the polygon as a list of [x, y] points normalized to 0-1000, with at least 40 points following the outline in order`;
+
+        function loadImage(url) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error("Image load failed"));
+                img.src = url;
+            });
+        }
+
+        // Photo ko max size tak chhota karke canvas banana
+        function makeCanvas(img, maxSize) {
+            const scale = Math.min(
+                1,
+                maxSize / Math.max(img.naturalWidth, img.naturalHeight)
+            );
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.naturalWidth * scale);
+            canvas.height = Math.round(img.naturalHeight * scale);
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            return canvas;
+        }
+
+        function cleanJson(text) {
+            const clean = text.replace(/```json|```/g, "").trim();
+            const data = JSON.parse(clean);
+
+            if (Array.isArray(data)) return data;
+
+            if (data && typeof data === "object") {
+                const found = Object.values(data).find(v => Array.isArray(v));
+                if (found) return found;
+            }
+
+            return [];
+        }
+
+        async function askGemini(canvas) {
+
+            const base64 = makeCanvas(canvas, 1024)
+                .toDataURL("image/jpeg", 0.85)
+                .split(",")[1];
+
+            const response = await fetch(AI_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{
+                        parts: [
+                            { text: PROMPT },
+                            { inlineData: { mimeType: "image/jpeg", data: base64 } }
+                        ]
+                    }],
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error("AI request failed: " + response.status);
+            }
+
+            const data = await response.json();
+
+            const text = (data.candidates?.[0]?.content?.parts || [])
+                .map(part => part.text || "")
+                .join("");
+
+            return cleanJson(text);
+        }
+
+        // Polygon ke andar ka asli pixel kaatna
+        function cutOut(canvas, polygon) {
+
+            const W = canvas.width;
+            const H = canvas.height;
+
+            const points = polygon.map(p => [
+                (Number(p[0]) / 1000) * W,
+                (Number(p[1]) / 1000) * H
+            ]);
+
+            const xs = points.map(p => p[0]);
+            const ys = points.map(p => p[1]);
+
+            const minX = Math.max(0, Math.floor(Math.min(...xs)) - 4);
+            const minY = Math.max(0, Math.floor(Math.min(...ys)) - 4);
+            const maxX = Math.min(W, Math.ceil(Math.max(...xs)) + 4);
+            const maxY = Math.min(H, Math.ceil(Math.max(...ys)) + 4);
+
+            const out = document.createElement("canvas");
+            out.width = maxX - minX;
+            out.height = maxY - minY;
+
+            const ctx = out.getContext("2d");
+
+            ctx.beginPath();
+
+            points.forEach((p, index) => {
+                const x = p[0] - minX;
+                const y = p[1] - minY;
+                if (index === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+
+            ctx.closePath();
+            ctx.clip();
+
+            ctx.drawImage(canvas, -minX, -minY);
+
+            return out;
+        }
+
+        fileInput.addEventListener("change", function () {
+            const file = fileInput.files[0];
+            if (!file) return;
+            originalImg.src = URL.createObjectURL(file);
+            resultsBox.innerHTML = "";
+            statusBox.textContent = "";
+        });
+
+        goBtn.addEventListener("click", async function () {
+
+            const file = fileInput.files[0];
+
+            if (!file) {
+                statusBox.textContent = "Pehle ek photo chuno.";
+                return;
+            }
+
+            if (!AI_URL || AI_URL.includes("PASTE_YOUR")) {
+                statusBox.textContent = "Pehle code mein AI_URL mein Worker link daalo.";
+                return;
+            }
+
+            goBtn.disabled = true;
+            resultsBox.innerHTML = "";
+            statusBox.textContent = "AI kapde dhundh raha hai...";
+
+            const url = URL.createObjectURL(file);
+
+            try {
+
+                const startTime = Date.now();
+
+                const img = await loadImage(url);
+                const canvas = makeCanvas(img, 1600);
+
+                const items = await askGemini(canvas);
+
+                let shown = 0;
+                let skipped = 0;
+
+                items.forEach(item => {
+
+                    const mask = item.mask;
+
+                    const validPolygon =
+                        Array.isArray(mask) &&
+                        mask.length >= 3 &&
+                        mask.every(p => Array.isArray(p) && p.length >= 2);
+
+                    if (!validPolygon) {
+                        skipped++;
+                        console.warn("Mask format samajh nahi aaya:", item);
+                        return;
+                    }
+
+                    const cut = cutOut(canvas, mask);
+                    const pngUrl = cut.toDataURL("image/png");
+
+                    const card = document.createElement("div");
+                    card.className = "box";
+
+                    const title = document.createElement("h3");
+                    title.textContent = (item.label || "Item").toUpperCase();
+
+                    const holder = document.createElement("div");
+                    holder.className = "checker";
+
+                    const image = document.createElement("img");
+                    image.src = pngUrl;
+                    image.alt = item.label || "Item";
+                    holder.appendChild(image);
+
+                    const link = document.createElement("a");
+                    link.href = pngUrl;
+                    link.download = "cutout-" + (shown + 1) + ".png";
+                    link.textContent = "Download PNG";
+
+                    card.appendChild(title);
+                    card.appendChild(holder);
+                    card.appendChild(link);
+                    resultsBox.appendChild(card);
+
+                    shown++;
+                });
+
+                const seconds = Math.round((Date.now() - startTime) / 1000);
+
+                statusBox.textContent =
+                    "Done! (" + seconds + " seconds)\n" +
+                    shown + " item(s) cut out" +
+                    (skipped > 0 ? ", " + skipped + " item(s) ka mask format samajh nahi aaya." : ".");
+
+                if (shown === 0 && items.length > 0) {
+                    statusBox.textContent +=
+                        "\n\nAI ka jawab ye tha (mujhe bhej dena):\n" +
+                        JSON.stringify(items).slice(0, 600);
+                }
+
+            } catch (error) {
+
+                console.error(error);
+                statusBox.textContent =
+                    "Error aaya:\n" + (error && error.message ? error.message : error);
+
+            } finally {
+
+                URL.revokeObjectURL(url);
+                goBtn.disabled = false;
+            }
+        });
+
+    </script>
+</body>
+</html>
