@@ -3,7 +3,7 @@
 // ========================================
 
 // 👇 YAHAN APNA CLOUDFLARE WORKER LINK DAALO (quotes ke andar)
-const AI_URL = "https://mycloset-ai.ysahil1830.workers.dev/";
+const AI_URL = "https://sahilyadav476.github.io/MyCloset/?utm_source=chatgpt.com";
 
 const uploadBtn = document.getElementById("uploadBtn");
 const photoInput = document.getElementById("photoInput");
@@ -193,6 +193,44 @@ function updateItemCategory(id, category) {
             }
 
             item.category = category;
+
+            const updateRequest = store.put(item);
+
+            updateRequest.onsuccess = () => resolve();
+            updateRequest.onerror = () => reject(updateRequest.error);
+        };
+
+        request.onerror = () => reject(request.error);
+    });
+}
+
+// ========================================
+// UPDATE ITEM NAME
+// ========================================
+
+function updateItemName(id, newName) {
+
+    return new Promise((resolve, reject) => {
+
+        const transaction = db.transaction(
+            [STORE_NAME],
+            "readwrite"
+        );
+
+        const store = transaction.objectStore(STORE_NAME);
+
+        const request = store.get(Number(id));
+
+        request.onsuccess = function () {
+
+            const item = request.result;
+
+            if (!item) {
+                reject(new Error("Item not found"));
+                return;
+            }
+
+            item.name = newName;
 
             const updateRequest = store.put(item);
 
@@ -638,6 +676,38 @@ function createItemCard(item, grid) {
 
     });
 
+    // Edit name button
+    const editBtn = document.createElement("button");
+
+    editBtn.className = "remove-btn";
+    editBtn.textContent = "Edit Name";
+    editBtn.style.color = "var(--dark)";
+    editBtn.style.borderColor = "var(--border)";
+
+    editBtn.addEventListener("click", async function () {
+
+        const newName = prompt("Enter new name for this item:", item.name);
+
+        // Cancel dabaya ya khaali chhoda
+        if (newName === null) return;
+
+        const cleaned = newName.trim();
+
+        if (!cleaned) {
+            alert("Name cannot be empty.");
+            return;
+        }
+
+        try {
+            await updateItemName(item.id, cleaned.slice(0, 80));
+            await renderWardrobe();
+        } catch (error) {
+            console.error("Name update error:", error);
+            alert("Could not update the name.");
+        }
+
+    });
+
     // Remove button
     const removeBtn = document.createElement("button");
 
@@ -663,6 +733,7 @@ function createItemCard(item, grid) {
     });
 
     controls.appendChild(select);
+    controls.appendChild(editBtn);
     controls.appendChild(removeBtn);
 
     info.appendChild(name);
