@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MyCloset | Your Digital Wardrobe</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="stylist.css">
 </head>
 <body>
 
@@ -15,7 +16,7 @@
         <nav>
             <a href="#dashboard" class="active">Dashboard</a>
             <a href="#wardrobe">My Wardrobe</a>
-            <a href="#outfits">Outfit Generator</a>
+            <a href="#outfits">Ask MyCloset AI</a>
         </nav>
 
         <div class="sidebar-bottom">
@@ -96,10 +97,35 @@
 
         <section class="quick-actions" id="outfits">
             <div class="section-heading">
-                <p class="small-heading">COMING NEXT</p>
-                <h2>Outfit Generator</h2>
+                <p class="small-heading">YOUR PERSONAL STYLIST</p>
+                <h2>Ask MyCloset AI</h2>
             </div>
-            <p>Your outfit recommendations will appear here soon.</p>
+
+            <p>
+                Tell me the occasion and I will style an outfit
+                using only the clothes in your wardrobe.
+            </p>
+
+            <div class="stylist-chips">
+                <button class="chip" data-prompt="Suggest an outfit for a date">Date</button>
+                <button class="chip" data-prompt="Suggest an outfit for college">College</button>
+                <button class="chip" data-prompt="I need an outfit for a party">Party</button>
+                <button class="chip" data-prompt="Suggest a formal outfit">Formal</button>
+                <button class="chip" data-prompt="Give me a casual weekend look">Casual Weekend</button>
+                <button class="chip" data-prompt="Suggest an outfit for a special occasion">Special Occasion</button>
+            </div>
+
+            <div class="stylist-form">
+                <input
+                    type="text"
+                    id="stylistInput"
+                    placeholder="e.g. Suggest an outfit for a birthday dinner"
+                    maxlength="200"
+                >
+                <button class="primary-btn" id="stylistBtn">Ask AI</button>
+            </div>
+
+            <div id="stylistResults"></div>
         </section>
 
         <footer class="footer">
@@ -109,5 +135,6 @@
     </main>
 
     <script src="script.js"></script>
+    <script src="stylist.js"></script>
 </body>
 </html>
