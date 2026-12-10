@@ -7,6 +7,56 @@ const stylistInput = document.getElementById("stylistInput");
 const stylistBtn = document.getElementById("stylistBtn");
 const stylistResults = document.getElementById("stylistResults");
 
+const savedOutfitsBox = document.getElementById("savedOutfits");
+const outfitCountEl = document.getElementById("outfitCount");
+
+const SAVED_KEY = "mycloset_saved_outfits";
+
+// Saved outfits ki list grid ki tarah dikhane ke liye
+savedOutfitsBox.style.display = "grid";
+savedOutfitsBox.style.gap = "20px";
+savedOutfitsBox.style.marginTop = "25px";
+
+// ========================================
+// SAVED OUTFITS: STORAGE
+// ========================================
+
+function readSavedOutfits() {
+    try {
+        const raw = localStorage.getItem(SAVED_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        return Array.isArray(list) ? list : [];
+    } catch (error) {
+        return [];
+    }
+}
+
+function writeSavedOutfits(list) {
+    try {
+        localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+        return true;
+    } catch (error) {
+        console.error("Could not save outfits:", error);
+        return false;
+    }
+}
+
+// Database ready hone ka intezaar
+function waitForDb() {
+    return new Promise(resolve => {
+        const timer = setInterval(() => {
+            if (typeof db !== "undefined" && db) {
+                clearInterval(timer);
+                resolve();
+            }
+        }, 100);
+    });
+}
+
+// ========================================
+// HELPERS
+// ========================================
+
 function showStylistNote(message) {
 
     stylistResults.innerHTML = "";
@@ -22,6 +72,162 @@ function getCategoryLabel(id) {
     const found = CATEGORIES.find(cat => cat.id === id);
     return found ? found.label : "Item";
 }
+
+// Ek outfit ka card banana (AI results aur saved list dono ke liye)
+function buildOutfitCard(title, why, chosen, buttonLabel, onButtonClick) {
+
+    const card = document.createElement("div");
+    card.className = "outfit-card";
+
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    card.appendChild(heading);
+
+    const grid = document.createElement("div");
+    grid.className = "outfit-items";
+
+    chosen.forEach(item => {
+
+        const box = document.createElement("div");
+        box.className = "outfit-item";
+
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(item.image);
+        img.alt = item.name;
+
+        const label = document.createElement("span");
+        label.className = "outfit-item-label";
+        label.textContent = getCategoryLabel(normalizeCategory(item.category));
+
+        const name = document.createElement("span");
+        name.className = "outfit-item-name";
+        name.textContent = item.name;
+
+        box.appendChild(img);
+        box.appendChild(label);
+        box.appendChild(name);
+        grid.appendChild(box);
+    });
+
+    card.appendChild(grid);
+
+    const text = document.createElement("p");
+    text.className = "outfit-why";
+    text.textContent = why || "";
+    card.appendChild(text);
+
+    const button = document.createElement("button");
+    button.className = "chip";
+    button.style.marginTop = "14px";
+    button.textContent = buttonLabel;
+
+    button.addEventListener("click", function () {
+        onButtonClick(button);
+    });
+
+    card.appendChild(button);
+
+    return card;
+}
+
+// ========================================
+// SAVE / SHOW SAVED OUTFITS
+// ========================================
+
+function saveOutfit(title, why, chosen) {
+
+    const list = readSavedOutfits();
+
+    const ids = chosen.map(item => item.id);
+    const key = ids.slice().sort().join(",");
+
+    const alreadySaved = list.some(outfit =>
+        (outfit.itemIds || []).slice().sort().join(",") === key
+    );
+
+    if (alreadySaved) {
+        alert("Ye outfit pehle se saved hai.");
+        return false;
+    }
+
+    list.unshift({
+        id: Date.now(),
+        title: title,
+        why: why,
+        itemIds: ids
+    });
+
+    const ok = writeSavedOutfits(list.slice(0, 30));
+
+    if (!ok) {
+        alert("Outfit save nahi ho paaya.");
+        return false;
+    }
+
+    renderSavedOutfits();
+    return true;
+}
+
+async function renderSavedOutfits() {
+
+    const items = await getAllItems();
+
+    const list = readSavedOutfits();
+
+    // Wo outfits hata do jinke saare kapde delete ho chuke hain
+    const valid = list.filter(outfit =>
+        (outfit.itemIds || []).some(id =>
+            items.some(item => item.id === Number(id))
+        )
+    );
+
+    if (valid.length !== list.length) {
+        writeSavedOutfits(valid);
+    }
+
+    savedOutfitsBox.innerHTML = "";
+    outfitCountEl.textContent = valid.length;
+
+    if (valid.length === 0) {
+        const note = document.createElement("p");
+        note.className = "stylist-note";
+        note.textContent =
+            "Abhi koi outfit saved nahi hai. Ask MyCloset AI se outfit banwao " +
+            "aur pasand aaye to Save Outfit dabao.";
+        savedOutfitsBox.appendChild(note);
+        return;
+    }
+
+    valid.forEach(outfit => {
+
+        const chosen = (outfit.itemIds || [])
+            .map(id => items.find(item => item.id === Number(id)))
+            .filter(Boolean);
+
+        const card = buildOutfitCard(
+            outfit.title || "Saved Outfit",
+            outfit.why,
+            chosen,
+            "Remove",
+            function () {
+
+                if (!confirm("Remove this saved outfit?")) return;
+
+                const remaining = readSavedOutfits()
+                    .filter(o => o.id !== outfit.id);
+
+                writeSavedOutfits(remaining);
+                renderSavedOutfits();
+            }
+        );
+
+        savedOutfitsBox.appendChild(card);
+    });
+}
+
+// ========================================
+// ASK AI FOR OUTFITS
+// ========================================
 
 async function askStylist(request) {
 
@@ -141,45 +347,24 @@ function renderOutfits(result, items) {
 
         if (chosen.length === 0) return;
 
-        const card = document.createElement("div");
-        card.className = "outfit-card";
+        const title = outfit.title || "Outfit " + (index + 1);
 
-        const title = document.createElement("h3");
-        title.textContent = outfit.title || "Outfit " + (index + 1);
-        card.appendChild(title);
+        const card = buildOutfitCard(
+            title,
+            outfit.why,
+            chosen,
+            "♡ Save Outfit",
+            function (button) {
 
-        const grid = document.createElement("div");
-        grid.className = "outfit-items";
+                const saved = saveOutfit(title, outfit.why || "", chosen);
 
-        chosen.forEach(item => {
-
-            const box = document.createElement("div");
-            box.className = "outfit-item";
-
-            const img = document.createElement("img");
-            img.src = URL.createObjectURL(item.image);
-            img.alt = item.name;
-
-            const label = document.createElement("span");
-            label.className = "outfit-item-label";
-            label.textContent = getCategoryLabel(normalizeCategory(item.category));
-
-            const name = document.createElement("span");
-            name.className = "outfit-item-name";
-            name.textContent = item.name;
-
-            box.appendChild(img);
-            box.appendChild(label);
-            box.appendChild(name);
-            grid.appendChild(box);
-        });
-
-        card.appendChild(grid);
-
-        const why = document.createElement("p");
-        why.className = "outfit-why";
-        why.textContent = outfit.why || "";
-        card.appendChild(why);
+                if (saved) {
+                    button.textContent = "Saved ✓";
+                    button.disabled = true;
+                    button.style.opacity = "0.6";
+                }
+            }
+        );
 
         stylistResults.appendChild(card);
         shown++;
@@ -193,8 +378,12 @@ function renderOutfits(result, items) {
     }
 }
 
+// ========================================
+// BUTTONS AND START
+// ========================================
+
 // Occasion wale buttons
-document.querySelectorAll(".chip").forEach(chip => {
+document.querySelectorAll(".stylist-chips .chip").forEach(chip => {
     chip.addEventListener("click", function () {
         stylistInput.value = chip.dataset.prompt;
         askStylist(chip.dataset.prompt);
@@ -212,3 +401,6 @@ stylistInput.addEventListener("keydown", function (event) {
         askStylist(stylistInput.value);
     }
 });
+
+// Page khulte hi saved outfits dikhana
+waitForDb().then(renderSavedOutfits);
