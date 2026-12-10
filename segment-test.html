@@ -50,6 +50,7 @@
             font-size: 14px;
             color: #88745c;
             white-space: pre-wrap;
+            word-break: break-word;
         }
 
         .row {
@@ -165,16 +166,25 @@ Return ONLY a JSON list. Each entry must have:
             });
         }
 
-        // Photo ko max size tak chhota karke canvas banana
-        function makeCanvas(img, maxSize) {
+        // Image ya canvas, dono ko max size tak chhota karke naya canvas banana
+        function makeCanvas(source, maxSize) {
+
+            const sourceWidth = source.naturalWidth || source.width;
+            const sourceHeight = source.naturalHeight || source.height;
+
             const scale = Math.min(
                 1,
-                maxSize / Math.max(img.naturalWidth, img.naturalHeight)
+                maxSize / Math.max(sourceWidth, sourceHeight)
             );
+
             const canvas = document.createElement("canvas");
-            canvas.width = Math.round(img.naturalWidth * scale);
-            canvas.height = Math.round(img.naturalHeight * scale);
-            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+            canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+
+            canvas.getContext("2d").drawImage(
+                source, 0, 0, canvas.width, canvas.height
+            );
+
             return canvas;
         }
 
@@ -198,6 +208,10 @@ Return ONLY a JSON list. Each entry must have:
                 .toDataURL("image/jpeg", 0.85)
                 .split(",")[1];
 
+            if (!base64) {
+                throw new Error("Photo ko taiyar karte waqt problem aayi.");
+            }
+
             const response = await fetch(AI_URL, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -213,7 +227,11 @@ Return ONLY a JSON list. Each entry must have:
             });
 
             if (!response.ok) {
-                throw new Error("AI request failed: " + response.status);
+                const details = await response.text();
+                throw new Error(
+                    "AI request failed: " + response.status + "\n" +
+                    details.slice(0, 400)
+                );
             }
 
             const data = await response.json();
@@ -245,8 +263,8 @@ Return ONLY a JSON list. Each entry must have:
             const maxY = Math.min(H, Math.ceil(Math.max(...ys)) + 4);
 
             const out = document.createElement("canvas");
-            out.width = maxX - minX;
-            out.height = maxY - minY;
+            out.width = Math.max(1, maxX - minX);
+            out.height = Math.max(1, maxY - minY);
 
             const ctx = out.getContext("2d");
 
