@@ -1,0 +1,131 @@
+/* ========================================
+   ASK MYCLOSET AI - STYLIST
+   ======================================== */
+
+.stylist-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 18px 0;
+}
+
+.chip {
+    padding: 9px 15px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--cream);
+    color: var(--dark);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.chip:hover {
+    background: var(--beige);
+}
+
+.stylist-form {
+    display: flex;
+    gap: 10px;
+}
+
+.stylist-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 13px 15px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--cream);
+    color: var(--dark);
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.stylist-form input:focus {
+    outline: none;
+    border-color: var(--brown);
+}
+
+.stylist-form .primary-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+#stylistResults {
+    margin-top: 25px;
+    display: grid;
+    gap: 20px;
+}
+
+.stylist-note {
+    padding: 16px 18px;
+    background: var(--cream);
+    border: 1px dashed #d8cfc2;
+    border-radius: 10px;
+    color: #696158;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.outfit-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    background: var(--cream);
+}
+
+.outfit-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 20px;
+    margin-bottom: 15px;
+}
+
+.outfit-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.outfit-item img {
+    width: 100%;
+    height: 140px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: var(--beige);
+    display: block;
+}
+
+.outfit-item-label {
+    display: block;
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--brown);
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.outfit-item-name {
+    display: block;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.outfit-why {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #696158;
+}
+
+@media (max-width: 650px) {
+    .stylist-form {
+        flex-direction: column;
+    }
+
+    .outfit-items {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
