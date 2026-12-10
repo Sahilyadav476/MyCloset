@@ -24,9 +24,18 @@
             line-height: 1.7;
         }
 
-        input[type="file"] {
-            margin: 12px 0;
+        label {
+            display: block;
+            font-size: 13px;
+            color: #88745c;
+            margin: 14px 0 6px;
+        }
+
+        input[type="file"],
+        select {
             font-size: 14px;
+            padding: 8px;
+            max-width: 100%;
         }
 
         button {
@@ -37,6 +46,7 @@
             border-radius: 7px;
             cursor: pointer;
             font-size: 14px;
+            margin-top: 16px;
         }
 
         button:disabled {
@@ -109,12 +119,22 @@
 
     <h1>Cutout Test</h1>
     <p>
-        Ek kapde ki photo chuno (shirt, jeans, jacket, shoes...) aur
-        "Remove Background" dabao. Pehli baar AI model download hoga,
-        isliye 1 se 2 minute lag sakte hain.
+        Ek kapde ki photo chuno, speed option chuno aur
+        "Remove Background" dabao. Har option ko pehli baar chalane par
+        uska model download hota hai, isliye har option ko 2 baar chalao
+        aur dusri baar ka time dekho.
     </p>
 
+    <label for="fileInput">1. Photo chuno</label>
     <input type="file" id="fileInput" accept="image/*">
+
+    <label for="modeSelect">2. Speed option</label>
+    <select id="modeSelect">
+        <option value="fast">Fast (640px, halka model)</option>
+        <option value="balanced">Balanced (800px, normal model)</option>
+        <option value="best">Best (1024px, normal model)</option>
+    </select>
+
     <br>
     <button id="goBtn">Remove Background</button>
 
@@ -138,11 +158,18 @@
     <script type="module">
 
         const fileInput = document.getElementById("fileInput");
+        const modeSelect = document.getElementById("modeSelect");
         const goBtn = document.getElementById("goBtn");
         const statusBox = document.getElementById("status");
         const originalImg = document.getElementById("originalImg");
         const resultImg = document.getElementById("resultImg");
         const downloadLink = document.getElementById("downloadLink");
+
+        const MODES = {
+            fast: { size: 640, model: "isnet_quint8" },
+            balanced: { size: 800, model: "isnet_fp16" },
+            best: { size: 1024, model: "isnet_fp16" }
+        };
 
         let removeBackground = null;
 
@@ -154,6 +181,39 @@
                 removeBackground = mod.default || mod.removeBackground;
             }
             return removeBackground;
+        }
+
+        // Photo ko chhota karna (speed ke liye)
+        async function shrinkImage(file, maxSize) {
+
+            const url = URL.createObjectURL(file);
+
+            const img = new Image();
+
+            await new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = () => reject(new Error("Image load failed"));
+                img.src = url;
+            });
+
+            const scale = Math.min(
+                1,
+                maxSize / Math.max(img.naturalWidth, img.naturalHeight)
+            );
+
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.naturalWidth * scale);
+            canvas.height = Math.round(img.naturalHeight * scale);
+
+            canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            URL.revokeObjectURL(url);
+
+            const blob = await new Promise(resolve =>
+                canvas.toBlob(resolve, "image/jpeg", 0.92)
+            );
+
+            return { blob: blob, width: canvas.width, height: canvas.height };
         }
 
         fileInput.addEventListener("change", function () {
@@ -174,6 +234,8 @@
                 return;
             }
 
+            const mode = MODES[modeSelect.value];
+
             goBtn.disabled = true;
             statusBox.textContent = "AI library load ho rahi hai...";
 
@@ -183,7 +245,11 @@
 
                 const startTime = Date.now();
 
-                const blob = await remove(file, {
+                statusBox.textContent = "Photo chhoti ki ja rahi hai...";
+                const small = await shrinkImage(file, mode.size);
+
+                const blob = await remove(small.blob, {
+                    model: mode.model,
                     progress: (key, current, total) => {
                         const percent = total ? Math.round((current / total) * 100) : 0;
                         statusBox.textContent =
@@ -198,7 +264,11 @@
                 downloadLink.style.display = "inline-block";
 
                 const seconds = Math.round((Date.now() - startTime) / 1000);
-                statusBox.textContent = "Done! (" + seconds + " seconds)";
+
+                statusBox.textContent =
+                    "Done! (" + seconds + " seconds)\n" +
+                    "Option: " + modeSelect.value +
+                    " | Size: " + small.width + " x " + small.height;
 
             } catch (error) {
 
