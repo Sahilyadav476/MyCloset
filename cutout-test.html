@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyCloset | Cutout Test</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: #f7f4ee;
+            color: #24221f;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+
+        h1 {
+            font-family: Georgia, serif;
+        }
+
+        p {
+            color: #696158;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        input[type="file"] {
+            margin: 12px 0;
+            font-size: 14px;
+        }
+
+        button {
+            background: #24221f;
+            color: white;
+            border: none;
+            padding: 13px 22px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 16px;
+            font-size: 14px;
+            color: #88745c;
+            white-space: pre-wrap;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .box {
+            background: white;
+            border: 1px solid #e8e2d9;
+            border-radius: 12px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .box h3 {
+            font-size: 13px;
+            letter-spacing: 1px;
+            color: #88745c;
+            margin: 0 0 10px;
+        }
+
+        .box img {
+            max-width: 100%;
+            max-height: 420px;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .checker {
+            background-color: white;
+            background-image:
+                linear-gradient(45deg, #e5e5e5 25%, transparent 25%),
+                linear-gradient(-45deg, #e5e5e5 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #e5e5e5 75%),
+                linear-gradient(-45deg, transparent 75%, #e5e5e5 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+        }
+
+        #downloadLink {
+            display: none;
+            margin-top: 12px;
+            font-size: 14px;
+            color: #24221f;
+        }
+
+        @media (max-width: 650px) {
+            .row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Cutout Test</h1>
+    <p>
+        Ek kapde ki photo chuno (shirt, jeans, jacket, shoes...) aur
+        "Remove Background" dabao. Pehli baar AI model download hoga,
+        isliye 1 se 2 minute lag sakte hain.
+    </p>
+
+    <input type="file" id="fileInput" accept="image/*">
+    <br>
+    <button id="goBtn">Remove Background</button>
+
+    <div id="status"></div>
+
+    <div class="row">
+        <div class="box">
+            <h3>ORIGINAL</h3>
+            <img id="originalImg" alt="">
+        </div>
+
+        <div class="box">
+            <h3>CLEAN CUTOUT</h3>
+            <div class="checker">
+                <img id="resultImg" alt="">
+            </div>
+            <a id="downloadLink" download="cutout.png">Download PNG</a>
+        </div>
+    </div>
+
+    <script type="module">
+
+        const fileInput = document.getElementById("fileInput");
+        const goBtn = document.getElementById("goBtn");
+        const statusBox = document.getElementById("status");
+        const originalImg = document.getElementById("originalImg");
+        const resultImg = document.getElementById("resultImg");
+        const downloadLink = document.getElementById("downloadLink");
+
+        let removeBackground = null;
+
+        async function loadLibrary() {
+            if (!removeBackground) {
+                const mod = await import(
+                    "https://esm.sh/@imgly/background-removal@1.7.0"
+                );
+                removeBackground = mod.default || mod.removeBackground;
+            }
+            return removeBackground;
+        }
+
+        fileInput.addEventListener("change", function () {
+            const file = fileInput.files[0];
+            if (!file) return;
+            originalImg.src = URL.createObjectURL(file);
+            resultImg.removeAttribute("src");
+            downloadLink.style.display = "none";
+            statusBox.textContent = "";
+        });
+
+        goBtn.addEventListener("click", async function () {
+
+            const file = fileInput.files[0];
+
+            if (!file) {
+                statusBox.textContent = "Pehle ek photo chuno.";
+                return;
+            }
+
+            goBtn.disabled = true;
+            statusBox.textContent = "AI library load ho rahi hai...";
+
+            try {
+
+                const remove = await loadLibrary();
+
+                const startTime = Date.now();
+
+                const blob = await remove(file, {
+                    progress: (key, current, total) => {
+                        const percent = total ? Math.round((current / total) * 100) : 0;
+                        statusBox.textContent =
+                            "Working: " + key + " (" + percent + "%)";
+                    }
+                });
+
+                const url = URL.createObjectURL(blob);
+
+                resultImg.src = url;
+                downloadLink.href = url;
+                downloadLink.style.display = "inline-block";
+
+                const seconds = Math.round((Date.now() - startTime) / 1000);
+                statusBox.textContent = "Done! (" + seconds + " seconds)";
+
+            } catch (error) {
+
+                console.error(error);
+                statusBox.textContent =
+                    "Error aaya:\n" + (error && error.message ? error.message : error);
+
+            } finally {
+
+                goBtn.disabled = false;
+            }
+        });
+
+    </script>
+</body>
+</html>
